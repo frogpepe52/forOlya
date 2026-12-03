@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Оле</title>
+<style>
+  :root{
+    --pink:#ff6b9d; --rose:#ff3c78; --red:#e81d4e; --purple:#c44d9b;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden;background:#1a0620}
+  body{
+    font-family:'Segoe UI',system-ui,-apple-system,sans-serif;
+    cursor:crosshair;user-select:none;-webkit-tap-highlight-color:transparent;
+  }
+  #bg{position:fixed;inset:0;z-index:1;pointer-events:none}
+  #hearts{position:fixed;inset:0;z-index:3;pointer-events:none}
+  .msg{
+    position:fixed;z-index:5;pointer-events:none;
+    font-weight:700;white-space:nowrap;
+    text-shadow:0 2px 12px rgba(255,40,90,.55);
+    animation:floatUp 9s linear forwards;
+  }
+  .msg.ru{color:#fff6fb;font-size:clamp(14px,2.4vw,26px);letter-spacing:.4px}
+  .msg.en{color:#ffd3ea;font-size:clamp(12px,2vw,20px);letter-spacing:2px}
+  @keyframes floatUp{
+    0%  {opacity:0;transform:translateY(0) scale(.6)}
+    12% {opacity:1;transform:translateY(-14vh) scale(1)}
+    80% {opacity:1}
+    100%{opacity:0;transform:translateY(-110vh) scale(1.15)}
+  }
+  #title{
+    position:fixed;z-index:6;top:22px;left:0;width:100%;text-align:center;
+    color:#fff;font-size:clamp(20px,4.4vw,44px);font-weight:800;
+    letter-spacing:1px;text-shadow:0 0 24px rgba(255,60,120,.6);
+    animation:titleGlow 3.4s ease-in-out infinite alternate;
+  }
+  @keyframes titleGlow{from{text-shadow:0 0 18px rgba(255,60,120,.45)} to{text-shadow:0 0 34px rgba(255,120,170,.75)}}
+  #hint{
+    position:fixed;z-index:6;bottom:22px;left:0;width:100%;text-align:center;
+    color:#ffc6dd;font-size:clamp(11px,1.6vw,15px);opacity:.75;
+    font-weight:500;letter-spacing:.3px;
+  }
+  .petal{position:fixed;z-index:2;pointer-events:none;color:#ff8fb0;font-size:15px;
+    animation:fall linear forwards;text-shadow:0 0 8px rgba(255,90,140,.7)}
+  @keyframes fall{
+    0%  {transform:translate(0,-6vh) rotate(0) scale(1)}
+    100%{transform:translate(var(--dx),110vh) rotate(var(--rot)) scale(1.4)}
+  }
+</style>
+</head>
+<body>
+
+<div id="bg"></div>
+<div id="title">Оля, я невероятно сильно люблю тебя ♥</div>
+<canvas id="hearts"></canvas>
+<div id="hint">кликни в любом месте — взорвётся сердце · не двигай мышкой — тоже будет красиво</div>
+
+<script>
+(() => {
+  const phrases = [
+    "Я люблю тебя", "I love you", "Я люблю тебя очень очень очень сильно",
+    "Я невероятно сильно люблю тебя, Оля", "Оля, я тебя обожаю",
+    "Ты — моё самое любимое чудо", "Люблю люблю люблю тебя, Оля",
+    "Ты сводишь меня с ума — и мне это нравится", "Моя Оля ♥",
+    "Люблю до луны и обратно", "Оля — это любовь",
+    "Love you to the moon and back", "Ты — причина моей улыбки",
+    "Я люблю тебя больше, чем вчера", "Оля, солнышко моё",
+    "Je t'aime", "Te quiero", "Ich liebe dich",
+    "Сильно-сильно-сильно люблю тебя", "Оля, ты — всё для меня",
+    "Ты лучше всех на свете", "Люблю каждую секунду с тобой"
+  ];
+
+  const W = () => window.innerWidth;
+  const H = () => window.innerHeight;
+
+  // ---------- canvas: падающие сердца ----------
+  const cv = document.getElementById('hearts');
+  const ctx = cv.getContext('2d');
+  const dpr = Math.min(window.devicePixelRatio||1, 2);
+  function fit(){
+    cv.width = W()*dpr; cv.height = H()*dpr;
+    cv.style.width = W()+'px'; cv.style.height = H()+'px';
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+  fit(); window.addEventListener('resize', fit);
+
+  function drawHeart(x,y,size,soft){
+    const s = size/32;
+    ctx.beginPath();
+    ctx.moveTo(x,y);
+    ctx.bezierCurveTo(x-14*s, y-15*s, x-26*s, y-6*s, x, y-22*s);
+    ctx.bezierCurveTo(x+26*s, y-6*s, x+14*s, y-15*s, x, y);
+    ctx.closePath();
+    if(soft){
+      const g = ctx.createRadialGradient(x,y-size*0.25,size*0.15,x,y,size*0.85);
+      g.addColorStop(0,'#ff9ec8'); g.addColorStop(1,'#ff2e6e');
+      ctx.fillStyle = g;
+    } else {
+      ctx.fillStyle = '#ff3b70';
+    }
+    ctx.fill();
+  }
+
+  const hearts = [];
+  function spawnHeart(x,y,size,speed,kind){
+    hearts.push({x:x??Math.random()*W(), y:y??-size, size:size||22+Math.random()*34,
+      vx:(Math.random()-0.5)*0.5, vy:speed||0.4+Math.random()*0.9,
+      rot:Math.random()*360, rv:(Math.random()-0.5)*1.5,
+      alpha:.65+Math.random()*.35, kind:kind||'fill', sway:Math.random()*6.28});
+  }
+  function spawnBurst(x,y,n){
+    for(let i=0;i<n;i++){
+      const a = Math.random()*6.2832, sp = 2+Math.random()*5.2;
+      hearts.push({x, y, size:14+Math.random()*26, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp-2.2,
+        rot:Math.random()*360, rv:(Math.random()-0.5)*6, alpha:.8, kind:'fill',
+        gravity:.12, life:1, decay:.012+Math.random()*.02});
+    }
+  }
+
+  function frame(){
+    ctx.clearRect(0,0,W(),H());
+    for(let i=hearts.length-1;i>=0;i--){
+      const h = hearts[i];
+      if(h.gravity){ h.vy+=h.gravity; h.life-=h.decay; }
+      if(h.sway) h.x += Math.sin(h.sway+=0.02)*0.25;
+      h.x += (h.vx||0); h.y += h.vy;
+      h.rot = (h.rot||0)+(h.rv||0.6);
+      if(h.y>H()+60 || h.life<=0.05 || h.x<-80 || h.x>W()+80){ hearts.splice(i,1); continue; }
+      ctx.save();
+      ctx.globalAlpha = Math.max(0,h.life??h.alpha);
+      ctx.translate(h.x,h.y); ctx.rotate(h.rot*Math.PI/180);
+      drawHeart(0,0,h.size*Math.max(0.2,h.life??1),'soft');
+      ctx.restore();
+    }
+    requestAnimationFrame(frame);
+  }
+  frame();
+
+  // фон: россыпь маленьких сердец (статика + лёгкое мерцание)
+  const bg = document.getElementById('bg');
+  function makeBg(){
+    bg.innerHTML='';
+    const n = Math.min(70, Math.floor((W()*H())/26000));
+    for(let i=0;i<n;i++){
+      const s=8+Math.random()*16;
+      const el=document.createElement('div');
+      el.textContent='♥';
+      el.style.left=Math.random()*100+'vw';
+      el.style.top=Math.random()*100+'vh';
+      el.style.fontSize=s+'px';
+      el.style.opacity=(.18+Math.random()*.3).toFixed(2);
+      el.style.transform=`scale(${(.6+Math.random()).toFixed(2)})`;
+      el.style.animation=`fall ${40+Math.random()*70}s linear infinite`;
+      el.style.setProperty('--dx',(Math.random()*120-60)+'vw');
+      el.style.setProperty('--rot',(Math.random()*360)+'deg');
+      el.style.animationDelay=(Math.random()*70)+'s';
+      bg.appendChild(el);
+    }
+  }
+  makeBg(); window.addEventListener('resize', makeBg);
+
+  // ---------- всплывающие фразы ----------
+  let msgTimer=0;
+  function spawnMsg(){
+    const el=document.createElement('div');
+    const ru = Math.random()<.72;
+    el.className='msg '+(ru?'ru':'en');
+    el.textContent=phrases[Math.floor(Math.random()*phrases.length)];
+    const size = ru? 26 : 20;
+    el.style.left = (8+Math.random()*(W()-220))+'px';
+    el.style.top = (H()+40)+'px';
+    el.style.fontSize = size+'px';
+    el.style.animationDuration = (7+Math.random()*5)+'s';
+    document.body.appendChild(el);
+    const t=setTimeout(()=>el.remove(), 14000);
+    // держим DOM чистым
+  }
+  function msgLoop(){
+    spawnMsg();
+    msgTimer = setTimeout(msgLoop, 900+Math.random()*2200);
+  }
+  msgLoop();
+
+  // ---------- взрывы по клику ----------
+  let canClick=true;
+  document.addEventListener('click', e=>{
+    if(!canClick) return;
+    canClick=false; setTimeout(()=>canClick=true, 320);
+    spawnMsgAt(e.clientX, e.clientY-30);
+    spawnBurst(e.clientX, e.clientY-30, 26+Math.floor(Math.random()*18));
+    const big=document.createElement('div');
+    big.className='msg ru';
+    const special=["Я невероятно сильно люблю тебя, Оля ♥","Оля, я люблю тебя до бесконечности ♥","Ты — моя самая большая любовь ♥"];
+    big.textContent=special[Math.floor(Math.random()*special.length)];
+    big.style.left='max(20px,'+(e.clientX-190)+'px)';
+    big.style.top=(e.clientY-60)+'px';
+    big.style.fontSize='30px';
+    big.style.zIndex='8';
+    big.style.animation='floatUp 8s linear forwards';
+    document.body.appendChild(big);
+    setTimeout(()=>big.remove(),9000);
+  });
+
+  function spawnMsgAt(x,y){
+    const el=document.createElement('div');
+    el.className='msg ru';
+    el.textContent=phrases[Math.floor(Math.random()*phrases.length)];
+    el.style.left='max(8px,'+(x-120)+'px)';
+    el.style.top=(y-30)+'px';
+    el.style.animation='floatUp 9s linear forwards';
+    document.body.appendChild(el);
+    setTimeout(()=>el.remove(),10000);
+  }
+
+  // след из сердечек за мышкой
+  let trail=[];
+  document.addEventListener('mousemove', e=>{
+    if(Math.random()<.45) spawnHeart(e.clientX, e.clientY, 10+Math.random()*14, .35+Math.random()*.5, 'soft');
+  });
+
+  // авто-взрывы, чтобы "очень много"
+  setInterval(()=>{
+    spawnBurst(40+Math.random()*(W()-80), -20, 16+Math.floor(Math.random()*14));
+  }, 2600);
+})();
+</script>
+</body>
+</html>
